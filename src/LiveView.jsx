@@ -37,7 +37,7 @@ export default function LiveView() {
   const locations = useMemo(() => {
     const groups = new Map();
     located.forEach(v => {
-      const key = [v.city || "Location approximative", v.country || ""].join(", ");
+      const key = v.city ? [v.city, v.country || ""].join(", ") : `Position approximative ${Number(v.latitude).toFixed(2)}°, ${Number(v.longitude).toFixed(2)}°`;
       groups.set(key, (groups.get(key) || 0) + 1);
     });
     return [...groups.entries()].sort((a,b) => b[1]-a[1]).slice(0,8);
@@ -66,7 +66,7 @@ export default function LiveView() {
       .ringMaxRadius(3.2)
       .ringPropagationSpeed(1.8)
       .ringRepeatPeriod(1100)
-      .pointLabel(v => `<div style="padding:8px 10px;color:#20211d;font:12px sans-serif"><b>${v.city || "Visitor"}</b><br/>${v.country || "Approximate location"}</div>`);
+      .pointLabel(v => `<div style="padding:8px 10px;color:#20211d;font:12px sans-serif"><b>${v.city || (Number(v.latitude).toFixed(2) + "°, " + Number(v.longitude).toFixed(2) + "°")}</b><br/>${v.country || "Approximate location"}</div>`);
     g.controls().autoRotate = true;
     g.controls().autoRotateSpeed = 0.32;
     g.pointOfView({ lat: 18, lng: 5, altitude: 2.25 }, 0);
@@ -99,7 +99,7 @@ export default function LiveView() {
         {locations.length ? locations.map(([name,count])=><div className="live-location" key={name}><span><MapPin size={14}/>{name}</span><b>{count}</b></div>) : <div className="empty-state"><MapPin size={22}/><b>Aucune position partagée pour le moment.</b><small>Les visiteurs peuvent refuser la géolocalisation.</small></div>}
       </div>
       <div className="panel"><div className="panel-heading"><div><h2>Activité récente</h2><p className="muted">Visiteurs anonymes · aucun nom ni adresse IP</p></div></div>
-        {visitors.length ? visitors.slice(0,8).map(v=><div className="live-location" key={v.visitor_id}><span><i className="visitor-indicator"/> {v.city ? `${v.city}, ${v.country || ""}` : "Visiteur anonyme"}<small>{v.current_page}</small></span><small>{new Date(v.last_seen_at).toLocaleTimeString("fr-FR")}</small></div>) : <div className="empty-state"><Users size={22}/><b>Aucun visiteur actif.</b><small>Les visites apparaîtront après consentement sur la boutique.</small></div>}
+        {visitors.length ? visitors.slice(0,8).map(v=><div className="live-location" key={v.visitor_id}><span><i className="visitor-indicator"/> {v.city ? `${v.city}, ${v.country || ""}` : v.location_consent ? `Position ${Number(v.latitude).toFixed(2)}°, ${Number(v.longitude).toFixed(2)}°` : "Visiteur anonyme"}<small>{v.current_page}</small></span><small>{new Date(v.last_seen_at).toLocaleTimeString("fr-FR")}</small></div>) : <div className="empty-state"><Users size={22}/><b>Aucun visiteur actif.</b><small>Les visites apparaîtront après consentement sur la boutique.</small></div>}
       </div>
     </section>
   </div>;
