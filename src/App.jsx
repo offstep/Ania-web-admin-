@@ -106,7 +106,8 @@ export default function App() {
   if (!session) return <Login onLogin={login} busy={busy} error={error}/>;
 
   const activeLabel = nav.find(n => n.key === page)?.label || "Vue générale";
-  const metrics = overview?.metrics || {};\n  const recent = overview?.recent_orders || [];\n  const revenueRows = Object.entries(metrics.revenue_by_currency || {}).map(([currency, row]) => ({ currency, revenue_cents: row.revenue_cents, paid_orders: row.paid_orders }));
+  const metrics = overview?.metrics || {};
+  const recent = overview?.recent_orders || [];\n  const revenueRows = Object.entries(metrics.revenue_by_currency || {}).map(([currency, row]) => ({ currency, revenue_cents: row.revenue_cents, paid_orders: row.paid_orders }));
 
   return <div className="app-shell">
     {mobileNav && <button className="scrim" aria-label="Fermer le menu" onClick={()=>setMobileNav(false)} />}
@@ -114,7 +115,7 @@ export default function App() {
       <div className="side-brand"><div className="brand-mark small">L</div><div><b>LURANIA</b><small>ADMINISTRATION</small></div><button className="icon-button close-nav" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="workspace"><span className="workspace-dot"/><span>Boutique principale</span><ChevronDown size={14}/></div>
       <p className="nav-caption">GESTION</p>
-      <nav>{nav.map(item => <button key={item.key} className={page===item.key?"nav-item active":"nav-item"} onClick={()=>{setPage(item.key);setMobileNav(false);}}><item.icon size={18}/><span>{item.label}</span>{item.key==="orders" && metrics.pending_orders>0 && <i>{overview.pending_orders}</i>}</button>)}</nav>
+      <nav>{nav.map(item => <button key={item.key} className={page===item.key?"nav-item active":"nav-item"} onClick={()=>{setPage(item.key);setMobileNav(false);}}><item.icon size={18}/><span>{item.label}</span>{item.key==="orders" && metrics.pending_orders>0 && <i>{metrics.pending_orders}</i>}</button>)}</nav>
       <div className="sidebar-bottom"><button className="nav-item" onClick={()=>setPage("settings")}><Settings size={18}/> Paramètres</button><div className="help-card"><CircleHelp size={18}/><b>Besoin d'aide ?</b><span>Centre d'assistance LURANIA</span></div><button className="profile" onClick={logout}><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "A"}</div><div><b>Administrateur</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
     </aside>
     <main className="main-area">
