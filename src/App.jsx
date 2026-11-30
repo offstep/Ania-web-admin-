@@ -22,6 +22,7 @@ const fmtDate=v=>v?new Date(v).toLocaleString("fr-FR"):"—";
 const safeErr=e=>e?.message||"Une erreur est survenue.";
 const ADMIN_USERNAME = "#fromasbath";
 const ADMIN_AUTH_EMAIL = "asbathismael@gmail.com";
+const PUBLIC_STORE_URL = "https://offstep.github.io/Ania-web-project-/";
 
 function GoogleMark(){return <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.93c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.4 37.98 46.98 31.93 46.98 24.55Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>}
 function TelegramMark(){return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.8 4.2 18.5 20c-.25 1.12-.91 1.4-1.84.87l-5.08-3.74-2.45 2.36c-.27.27-.5.5-1.02.5l.36-5.16 9.4-8.5c.41-.36-.09-.56-.63-.2L5.62 13.4.6 11.83c-1.09-.34-1.11-1.09.23-1.62L20.48 2.7c.9-.33 1.69.22 1.32 1.5Z"/></svg>}
@@ -32,12 +33,12 @@ function Login({onLogin,onSocialLogin,busy,error}) {
 function Stat({label,value,note,icon:Icon}){return <article className="stat-card"><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={18}/></span></div><strong>{value}</strong><div className="stat-note"><Activity size={14}/> {note}</div></article>}
 
 export default function App(){
- const [session,setSession]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
+ const [session,setSession]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[showDestination,setShowDestination]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[page,setPage]=useState("overview"),[overview,setOverview]=useState(null),[overviewError,setOverviewError]=useState("");
  const [mobileNav,setMobileNav]=useState(false),[rows,setRows]=useState([]),[search,setSearch]=useState("");
  const [products,setProducts]=useState([]),[file,setFile]=useState(null);
  useEffect(()=>{if(!supabase){setLoading(false);return;}supabase.auth.getSession().then(({data})=>setSession(data.session));const {data:listener}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>listener.subscription.unsubscribe();},[]);
- useEffect(()=>{let active=true;(async()=>{if(!session){setLoading(false);return;}const {data,error:e}=await supabase.auth.getUser();if(!active)return;if(e||data.user?.app_metadata?.role!=="admin"){setError("Ce compte n'a pas les droits administrateur. Contactez le propriétaire.");await supabase.auth.signOut();setSession(null);}setLoading(false);})();return()=>{active=false};},[session]);
+ useEffect(()=>{let active=true;(async()=>{if(!session){setShowDestination(false);setLoading(false);return;}const {data,error:e}=await supabase.auth.getUser();if(!active)return;if(e||data.user?.app_metadata?.role!=="admin"){setError("Ce compte n'a pas les droits administrateur. Contactez le propriétaire.");await supabase.auth.signOut();setSession(null);setShowDestination(false);}else{setShowDestination(true);}setLoading(false);})();return()=>{active=false};},[session]);
  async function loadOverview(){if(!session)return;setOverviewError("");const {data,error:e}=await supabase.functions.invoke("admin-overview",{method:"GET"});if(e){setOverviewError(e.message||"Impossible de charger les données.");return;}setOverview(data);}
  const configs={
   orders:["orders","*, order_items(*)"],products:["products","*"],stock:["product_inventory","*, products(name,product_type)"],
@@ -65,6 +66,7 @@ export default function App(){
  if(!isSupabaseConfigured)return <main className="login-shell"><section className="login-card"><div className="brand-mark">L</div><h1>Configuration requise</h1><p className="muted">Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans les variables GitHub Actions.</p></section></main>;
  if(loading)return <div className="loading-screen"><div className="brand-mark">L</div><p>Vérification de l'accès…</p></div>;
  if(!session)return <Login onLogin={login} onSocialLogin={socialLogin} busy={busy} error={error}/>;
+ if(showDestination)return <main className="login-shell"><section className="login-card"><div className="brand-mark">L</div><p className="eyebrow">ACCÈS ADMINISTRATEUR CONFIRMÉ</p><h1>Où souhaitez-vous aller ?</h1><p className="muted">Votre compte administrateur est reconnu. Choisissez votre espace LURANIA.</p><button className="primary full" onClick={()=>setShowDestination(false)}>Administration <ArrowUpRight size={17}/></button><button className="social-button full" style={{marginTop:12,justifyContent:"center"}} onClick={()=>window.location.assign(PUBLIC_STORE_URL)}><ShoppingBag size={18}/> Boutique publique <ArrowUpRight size={17}/></button><button className="text-button" style={{marginTop:18}} onClick={logout}>Se déconnecter</button></section></main>;
  const activeLabel=nav.find(n=>n.key===page)?.label||"Vue générale";
  const metrics=overview?.metrics||{},recent=overview?.recent_orders||[];
  const revenueRows=Object.entries(metrics.revenue_by_currency||{}).map(([currency,row])=>({currency,...row}));
