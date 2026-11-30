@@ -69,7 +69,7 @@ export default function LiveView() {
     return () => { observer.disconnect(); g._destructor?.(); globe.current = null; };
   }, []);
 
-  useEffect(() => { if (globe.current) globe.current.pointsData(located); }, [located]);
+  useEffect(() => { if (globe.current) { globe.current.pointsData(located); globe.current.ringsData(located); } }, [located]);
 
   return <div className="live-view">
     <div className="live-toolbar">
