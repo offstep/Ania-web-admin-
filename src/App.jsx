@@ -92,7 +92,7 @@ export default function App(){
   }
 
   if(kind==="order"){
-   const allowed=["pending","processing","shipped","delivered","cancelled","refunded"];
+   const allowed=["processing","shipped","delivered","cancelled"];
    if(!allowed.includes(v.status))return setError("Statut de commande invalide.");
    setBusy(true);const {error:e}=await supabase.from("orders").update({status:v.status}).eq("id",record.id);setBusy(false);
    if(e)return setError(safeErr(e));setNotice("Statut de commande mis à jour.");await loadRows();
@@ -163,7 +163,7 @@ export default function App(){
        <label>Commande minimum (centimes)<input type="number" min="0" value={editor.values.minimum_order_cents} onChange={e=>changeEditor("minimum_order_cents",e.target.value)}/></label>
        <label className="publish-toggle"><input type="checkbox" checked={!!editor.values.is_active} onChange={e=>changeEditor("is_active",e.target.checked)}/> Coupon actif</label>
       </div>}
-      {editor.kind==="order"&&<label>Nouveau statut<select value={editor.values.status} onChange={e=>changeEditor("status",e.target.value)}>{["pending","processing","shipped","delivered","cancelled","refunded"].map(s=><option key={s} value={s}>{s}</option>)}</select></label>}
+      {editor.kind==="order"&&<label>Nouveau statut<select value={editor.values.status} onChange={e=>changeEditor("status",e.target.value)}>{![ "processing","shipped","delivered","cancelled" ].includes(editor.values.status)&&<option value={editor.values.status}>{editor.values.status}</option>}{["processing","shipped","delivered","cancelled"].map(s=><option key={s} value={s}>{s}</option>)}</select></label>}
       {editor.kind==="delete"&&<p className="muted">Confirmer la suppression de cet élément ? Cette action est définitive.</p>}
       {editor.kind==="stock"&&<label>Quantité physique disponible *<input required type="number" min="0" step="1" value={editor.values.stock_quantity} onChange={e=>changeEditor("stock_quantity",e.target.value)}/></label>}
       {editor.kind==="shipment"&&<div className="editor-grid">
