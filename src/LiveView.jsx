@@ -33,7 +33,7 @@ export default function LiveView() {
     return () => { window.clearInterval(timer); if (channel) supabase.removeChannel(channel); };
   }, []);
 
-  const located = useMemo(() => visitors.filter(v => v.location_consent && Number.isFinite(Number(v.latitude)) && Number.isFinite(Number(v.longitude))), [visitors]);
+  const located = useMemo(() => visitors.filter(v => v.location_consent && Number.isFinite(Number(v.latitude)) && Number.isFinite(Number(v.longitude))).map(v => ({ ...v, latitude: Number(v.latitude), longitude: Number(v.longitude) })), [visitors]);
   const locations = useMemo(() => {
     const groups = new Map();
     located.forEach(v => {
