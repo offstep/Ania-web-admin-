@@ -55,8 +55,9 @@ export default function App(){
  const socialLogin=async(provider)=>{setBusy(true);setError("");const redirectTo=new URL(import.meta.env.BASE_URL,window.location.origin).toString();const options={provider,options:{redirectTo}};if(provider==="google")options.options.queryParams={prompt:"select_account"};const {error:e}=await supabase.auth.signInWithOAuth(options);if(e){setError(provider==="google"?"Connexion Google indisponible. Vérifiez que Google OAuth est activé dans Supabase.":"Connexion Telegram indisponible. Vérifiez que le fournisseur custom:telegram est configuré dans Supabase.");setBusy(false);}};
  const logout=async()=>{await supabase.auth.signOut();setOverview(null);setRows([]);setPage("overview");};
  async function save(table,payload,id){setBusy(true);setError("");try{const key=table==="product_inventory"?"product_id":"id";const q=id?supabase.from(table).update(payload).eq(key,id):supabase.from(table).insert(payload);const {error:e}=await q;if(e)throw e;if(table==="products"&&!id&&payload.product_type==="physical"){const {data:created}=await supabase.from("products").select("id").eq("slug",payload.slug).maybeSingle();if(created?.id)await supabase.from("product_inventory").upsert({product_id:created.id,stock_quantity:0,reserved_quantity:0});}setNotice("Modifications enregistrées.");await loadRows();}catch(e){setError(safeErr(e));}finally{setBusy(false);}}
- async function remove(table,id){if(!confirm("Confirmer la suppression ?"))return;if(table==="digital_assets"){const {data:asset}=await supabase.from("digital_assets").select("storage_path").eq("id",id).maybeSingle();if(asset?.storage_path){const {error:storageError}=await supabase.storage.from("digital-deliveries").remove([asset.storage_path]);if(storageError){setError(safeErr(storageError));return;}}}const {error:e}=await supabase.from(table).delete().eq("id",id);if(e)setError(safeErr(e));else{setNotice("Élément supprimé.");loadRows();}}
- async function changeOrder(id,status){if(!confirm("Confirmer le changement de statut ?"))return;const {error:e}=await supabase.from("orders").update({status}).eq("id",id);if(e)setError(safeErr(e));else{setNotice("Statut de commande mis à jour.");loadRows();}}
+ async function performDelete(table,id){if(table==="digital_assets"){const {data:asset}=await supabase.from("digital_assets").select("storage_path").eq("id",id).maybeSingle();if(asset?.storage_path){const {error:storageError}=await supabase.storage.from("digital-deliveries").remove([asset.storage_path]);if(storageError)throw storageError;}}const {error:e}=await supabase.from(table).delete().eq("id",id);if(e)throw e;setNotice("Élément supprimé.");await loadRows();}
+ async function remove(table,id){setEditor({kind:"delete",record:{table,id},values:{}});}
+ function changeOrder(id,status){setEditor({kind:"order",record:{id},values:{status}});}
  function blankProduct(){return {name:"",slug:"",brand:"LURANIA",category:"",description:"",price:"",currency:"EUR",product_type:"physical",is_active:false};}
  function startAddProduct(){setProductForm(blankProduct());setProductImage(null);setDigitalFile(null);setImagePreview("");setError("");}
  function editProduct(p){setProductForm({...blankProduct(),...p,price:String((Number(p.price_cents)||0)/100)});setProductImage(null);setDigitalFile(null);setImagePreview(p.image_url||"");setError("");}
@@ -88,6 +89,16 @@ export default function App(){
   if(kind==="stock"){
    const n=Number(v.stock_quantity);if(!Number.isInteger(n)||n<0)return setError("La quantité doit être un entier positif.");
    await save("product_inventory",{stock_quantity:n},record.product_id);
+  }
+
+  if(kind==="order"){
+   const allowed=["pending","processing","shipped","delivered","cancelled","refunded"];
+   if(!allowed.includes(v.status))return setError("Statut de commande invalide.");
+   setBusy(true);const {error:e}=await supabase.from("orders").update({status:v.status}).eq("id",record.id);setBusy(false);
+   if(e)return setError(safeErr(e));setNotice("Statut de commande mis à jour.");await loadRows();
+  }
+  if(kind==="delete"){
+   setBusy(true);try{await performDelete(record.table,record.id);}catch(err){setError(safeErr(err));}finally{setBusy(false);}
   }
   if(kind==="shipment"){
    if(!record&&!v.order_id.trim())return setError("L'identifiant de commande est obligatoire.");
@@ -140,7 +151,7 @@ export default function App(){
 
     {editor&&<div className="admin-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditor(null);}}>
      <form className="admin-modal" onSubmit={submitEditor}>
-      <div className="editor-heading"><div><p className="eyebrow">FORMULAIRE DE GESTION</p><h2>{editor.kind==="coupon"?(editor.record?"Modifier le coupon":"Créer un coupon"):editor.kind==="stock"?"Ajuster le stock":editor.record?"Modifier la livraison":"Créer une livraison"}</h2></div><button type="button" className="text-button" onClick={()=>setEditor(null)}>Fermer ✕</button></div>
+      <div className="editor-heading"><div><p className="eyebrow">FORMULAIRE DE GESTION</p><h2>{editor.kind==="coupon"?(editor.record?"Modifier le coupon":"Créer un coupon"):editor.kind==="stock"?"Ajuster le stock":editor.kind==="order"?"Modifier le statut de commande":editor.kind==="delete"?"Confirmer la suppression":editor.record?"Modifier la livraison":"Créer une livraison"}</h2></div><button type="button" className="text-button" onClick={()=>setEditor(null)}>Fermer ✕</button></div>
       {editor.kind==="coupon"&&<div className="editor-grid">
        <label>Code promo *<input required value={editor.values.code} onChange={e=>changeEditor("code",e.target.value.toUpperCase())}/></label>
        <label>Type de remise<select value={editor.values.discount_type} onChange={e=>changeEditor("discount_type",e.target.value)}><option value="percentage">Pourcentage</option><option value="fixed">Montant fixe (centimes)</option></select></label>
@@ -152,6 +163,8 @@ export default function App(){
        <label>Commande minimum (centimes)<input type="number" min="0" value={editor.values.minimum_order_cents} onChange={e=>changeEditor("minimum_order_cents",e.target.value)}/></label>
        <label className="publish-toggle"><input type="checkbox" checked={!!editor.values.is_active} onChange={e=>changeEditor("is_active",e.target.checked)}/> Coupon actif</label>
       </div>}
+      {editor.kind==="order"&&<label>Nouveau statut<select value={editor.values.status} onChange={e=>changeEditor("status",e.target.value)}>{["pending","processing","shipped","delivered","cancelled","refunded"].map(s=><option key={s} value={s}>{s}</option>)}</select></label>}
+      {editor.kind==="delete"&&<p className="muted">Confirmer la suppression de cet élément ? Cette action est définitive.</p>}
       {editor.kind==="stock"&&<label>Quantité physique disponible *<input required type="number" min="0" step="1" value={editor.values.stock_quantity} onChange={e=>changeEditor("stock_quantity",e.target.value)}/></label>}
       {editor.kind==="shipment"&&<div className="editor-grid">
        {!editor.record&&<label>UUID de la commande *<input required value={editor.values.order_id} onChange={e=>changeEditor("order_id",e.target.value)} placeholder="Identifiant de la commande"/></label>}
@@ -161,7 +174,7 @@ export default function App(){
        <label>Statut<select value={editor.values.status} onChange={e=>changeEditor("status",e.target.value)}>{["unfulfilled","label_created","in_transit","delivered","exception","returned"].map(s=><option key={s} value={s}>{s}</option>)}</select></label>
        <label style={{gridColumn:"1 / -1"}}>Note interne<textarea rows="3" value={editor.values.admin_note} onChange={e=>changeEditor("admin_note",e.target.value)}/></label>
       </div>}
-      <div className="editor-actions"><button type="button" className="social-button" onClick={()=>setEditor(null)}>Annuler</button><button className="primary" disabled={busy}>{busy?"Enregistrement…":"Enregistrer"}</button></div>
+      <div className="editor-actions"><button type="button" className="social-button" onClick={()=>setEditor(null)}>Annuler</button><button className="primary" disabled={busy}>{busy?"Traitement…":editor.kind==="delete"?"Supprimer définitivement":"Enregistrer"}</button></div>
      </form>
     </div>}
     <footer>© {new Date().getFullYear()} LURANIA · Administration sécurisée</footer>
@@ -175,7 +188,7 @@ function ModuleTable({page,rows,onDelete,onOrder,onProduct,onCoupon,onStock,onEd
  if(!rows.length)return <Empty text="Aucun élément à afficher."/>;
  const render=(r)=>{switch(page){
  case "products":return <><td>{r.name}</td><td>{r.category||"—"}</td><td>{r.product_type}</td><td>{money(r.price_cents,r.currency)}</td><td>{r.is_active?"Publié":"Brouillon"}</td><td><button className="table-action" onClick={()=>onProduct(r)}><Pencil size={13}/> Modifier</button><button className="table-action danger-action" onClick={()=>onDelete("products",r.id)}><Trash2 size={13}/></button></td></>;
- case "orders":return <><td>{r.order_number||r.id}</td><td>{r.status}</td><td>{money(r.total_cents,r.currency)}</td><td>{fmtDate(r.created_at)}</td><td><select className="status-select" value={r.status} onChange={e=>onOrder(r.id,e.target.value)}><option value={r.status}>{r.status}</option>{["processing","shipped","delivered","cancelled"].filter(s=>s!==r.status).map(s=><option key={s} value={s}>{s}</option>)}</select></td></>;
+ case "orders":return <><td>{r.order_number||r.id}</td><td>{r.status}</td><td>{money(r.total_cents,r.currency)}</td><td>{fmtDate(r.created_at)}</td><td><button className="table-action" onClick={()=>onOrder(r.id,r.status)}><Pencil size={13}/> Modifier le statut</button></td></>;
  case "stock":return <><td>{r.products?.name||r.product_id}</td><td>{r.stock_quantity}</td><td>{r.reserved_quantity}</td><td>{Math.max(0,r.stock_quantity-r.reserved_quantity)}</td><td><button className="table-action" onClick={()=>onStock(r)}><Pencil size={13}/> Ajuster</button></td></>;
  case "customers":return <><td>{r.full_name||"—"}</td><td>{r.id}</td><td>{fmtDate(r.created_at)}</td></>;
  case "coupons":return <><td><b>{r.code}</b></td><td>{r.discount_type==="percentage"?r.discount_value+"%":money(r.discount_value,r.currency)}</td><td>{r.redeemed_count||0}/{r.max_redemptions||"∞"}</td><td>{r.is_active?"Actif":"Désactivé"}</td><td><button className="table-action" onClick={()=>onCoupon(r)}><Pencil size={13}/> Modifier</button><button className="table-action danger-action" onClick={()=>onDelete("coupons",r.id)}><Trash2 size={13}/></button></td></>;
