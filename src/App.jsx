@@ -85,7 +85,7 @@ export default function App() {
   const loadOverview = async () => {
     if (!session || !supabase) return;
     setOverviewError("");
-    const { data, error: fnError } = await supabase.functions.invoke("admin-overview");
+    const { data, error: fnError } = await supabase.functions.invoke("admin-overview", { method: "GET" });
     if (fnError) { setOverviewError(fnError.message || "Impossible de charger les données."); return; }
     setOverview(data);
   };
@@ -106,7 +106,7 @@ export default function App() {
   if (!session) return <Login onLogin={login} busy={busy} error={error}/>;
 
   const activeLabel = nav.find(n => n.key === page)?.label || "Vue générale";
-  const recent = overview?.recent_orders || overview?.recentOrders || [];
+  const metrics = overview?.metrics || {};\n  const recent = overview?.recent_orders || [];\n  const revenueRows = Object.entries(metrics.revenue_by_currency || {}).map(([currency, row]) => ({ currency, revenue_cents: row.revenue_cents, paid_orders: row.paid_orders }));
 
   return <div className="app-shell">
     {mobileNav && <button className="scrim" aria-label="Fermer le menu" onClick={()=>setMobileNav(false)} />}
@@ -114,7 +114,7 @@ export default function App() {
       <div className="side-brand"><div className="brand-mark small">L</div><div><b>LURANIA</b><small>ADMINISTRATION</small></div><button className="icon-button close-nav" onClick={()=>setMobileNav(false)}><X/></button></div>
       <div className="workspace"><span className="workspace-dot"/><span>Boutique principale</span><ChevronDown size={14}/></div>
       <p className="nav-caption">GESTION</p>
-      <nav>{nav.map(item => <button key={item.key} className={page===item.key?"nav-item active":"nav-item"} onClick={()=>{setPage(item.key);setMobileNav(false);}}><item.icon size={18}/><span>{item.label}</span>{item.key==="orders" && overview?.pending_orders>0 && <i>{overview.pending_orders}</i>}</button>)}</nav>
+      <nav>{nav.map(item => <button key={item.key} className={page===item.key?"nav-item active":"nav-item"} onClick={()=>{setPage(item.key);setMobileNav(false);}}><item.icon size={18}/><span>{item.label}</span>{item.key==="orders" && metrics.pending_orders>0 && <i>{overview.pending_orders}</i>}</button>)}</nav>
       <div className="sidebar-bottom"><button className="nav-item" onClick={()=>setPage("settings")}><Settings size={18}/> Paramètres</button><div className="help-card"><CircleHelp size={18}/><b>Besoin d'aide ?</b><span>Centre d'assistance LURANIA</span></div><button className="profile" onClick={logout}><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "A"}</div><div><b>Administrateur</b><small>{session.user.email}</small></div><LogOut size={17}/></button></div>
     </aside>
     <main className="main-area">
@@ -124,14 +124,14 @@ export default function App() {
         {page==="overview" ? <>
           {overviewError && <div className="notice error-box">{overviewError} <button onClick={loadOverview}>Réessayer</button></div>}
           <div className="stats-grid">
-            <Stat label="Produits actifs" value={overview?.active_products ?? overview?.activeProducts ?? "—"} note="Catalogue publié" icon={Package}/>
-            <Stat label="Commandes" value={overview?.total_orders ?? overview?.totalOrders ?? "—"} note="Toutes périodes" icon={ShoppingBag}/>
-            <Stat label="En attente" value={overview?.pending_orders ?? overview?.pendingOrders ?? "—"} note="À traiter" icon={Activity}/>
-            <Stat label="Clients" value={overview?.customers ?? "—"} note="Comptes enregistrés" icon={Users}/>
+            <Stat label="Produits actifs" value={metrics.active_products ?? "—"} note="Catalogue publié" icon={Package}/>
+            <Stat label="Commandes" value={metrics.total_orders ?? "—"} note="Toutes périodes" icon={ShoppingBag}/>
+            <Stat label="En attente" value={metrics.pending_orders ?? "—"} note="À traiter" icon={Activity}/>
+            <Stat label="Clients" value={metrics.customers ?? "—"} note="Comptes enregistrés" icon={Users}/>
           </div>
-          <section className="panel revenue-panel"><div><p className="eyebrow">PERFORMANCE</p><h2>Chiffre d'affaires</h2><p className="muted">Total des commandes payées</p></div><div className="revenue-values">{(overview?.revenue_by_currency || overview?.revenueByCurrency || []).length ? (overview.revenue_by_currency || overview.revenueByCurrency).map((r,i)=><strong key={i}>{money(r.revenue ?? r.total, r.currency)} <small>{r.currency}</small></strong>) : <strong>—</strong>}</div></section>
+          <section className="panel revenue-panel"><div><p className="eyebrow">PERFORMANCE</p><h2>Chiffre d'affaires</h2><p className="muted">Total des commandes payées</p></div><div className="revenue-values">{revenueRows.length ? revenueRows.map((r,i)=><strong key={i}>{money((r.revenue_cents || 0) / 100, r.currency)} <small>{r.currency}</small></strong>) : <strong>—</strong>}</div></section>
           <section className="panel"><div className="panel-heading"><div><h2>Commandes récentes</h2><p className="muted">Les dernières activités de la boutique</p></div><button className="text-button" onClick={()=>setPage("orders")}>Voir tout <ArrowUpRight size={15}/></button></div>
-            {recent.length ? <div className="table-wrap"><table><thead><tr><th>Commande</th><th>Client</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>{recent.map((o,i)=><tr key={o.id||i}><td>#{String(o.id||"").slice(0,8)}</td><td>{o.customer_email||o.email||"—"}</td><td>{o.created_at?new Date(o.created_at).toLocaleDateString("fr-FR"):"—"}</td><td><span className="status">{o.status||"—"}</span></td><td>{money(o.total_amount||o.total,o.currency)}</td></tr>)}</tbody></table></div> : <div className="empty-state"><ShoppingBag size={24}/><b>Aucune commande récente</b><span>Les nouvelles commandes apparaîtront ici.</span></div>}
+            {recent.length ? <div className="table-wrap"><table><thead><tr><th>Commande</th><th>Client</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>{recent.map((o,i)=><tr key={o.id||i}><td>#{o.order_number || String(o.id||"").slice(0,8)}</td><td>{o.customer_email||o.email||"—"}</td><td>{o.created_at?new Date(o.created_at).toLocaleDateString("fr-FR"):"—"}</td><td><span className="status">{o.status||"—"}</span></td><td>{money((o.total_cents || 0) / 100,o.currency)}</td></tr>)}</tbody></table></div> : <div className="empty-state"><ShoppingBag size={24}/><b>Aucune commande récente</b><span>Les nouvelles commandes apparaîtront ici.</span></div>}
           </section>
         </> : <section className="panel module-panel"><div className="module-icon"><ShieldCheck size={22}/></div><h2>{activeLabel}</h2><p className="muted">L'accès sécurisé est prêt. L'interface de gestion détaillée de ce module sera ajoutée dans la prochaine étape.</p><span className="status">Module en préparation</span></section>}
         <footer>© {new Date().getFullYear()} LURANIA · Administration sécurisée</footer>
