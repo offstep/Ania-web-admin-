@@ -59,6 +59,13 @@ export default function LiveView() {
       .pointAltitude(0.035)
       .pointRadius(0.48)
       .pointResolution(12)
+      .ringsData([])
+      .ringLat("latitude")
+      .ringLng("longitude")
+      .ringColor(() => t => `rgba(56,167,255,${1-t})`)
+      .ringMaxRadius(3.2)
+      .ringPropagationSpeed(1.8)
+      .ringRepeatPeriod(1100)
       .pointLabel(v => `<div style="padding:8px 10px;color:#20211d;font:12px sans-serif"><b>${v.city || "Visitor"}</b><br/>${v.country || "Approximate location"}</div>`);
     g.controls().autoRotate = true;
     g.controls().autoRotateSpeed = 0.32;
