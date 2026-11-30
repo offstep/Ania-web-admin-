@@ -21,7 +21,7 @@ const money=(c,currency="EUR")=>new Intl.NumberFormat("fr-FR",{style:"currency",
 const fmtDate=v=>v?new Date(v).toLocaleString("fr-FR"):"—";
 const safeErr=e=>e?.message||"Une erreur est survenue.";
 const ADMIN_USERNAME = "#fromasbath";
-const ADMIN_AUTH_EMAIL = "fromasbath@lurania.invalid";
+const ADMIN_AUTH_EMAIL = "asbathismael@gmail.com";
 
 function Login({onLogin,busy,error}) {
  const [username,setUsername]=useState(""); const [password,setPassword]=useState("");
