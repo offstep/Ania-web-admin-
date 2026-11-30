@@ -38,6 +38,7 @@ export default function App(){
  const [session,setSession]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[showDestination,setShowDestination]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[page,setPage]=useState("overview"),[overview,setOverview]=useState(null),[overviewError,setOverviewError]=useState("");
  const [mobileNav,setMobileNav]=useState(false),[rows,setRows]=useState([]),[search,setSearch]=useState("");
+ const [editor,setEditor]=useState(null);
  const [products,setProducts]=useState([]),[file,setFile]=useState(null); const [productForm,setProductForm]=useState(null),[productImage,setProductImage]=useState(null),[digitalFile,setDigitalFile]=useState(null),[imagePreview,setImagePreview]=useState("");
  useEffect(()=>{if(!supabase){setLoading(false);return;}supabase.auth.getSession().then(({data})=>setSession(data.session));const {data:listener}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>listener.subscription.unsubscribe();},[]);
  useEffect(()=>{let active=true;(async()=>{if(!session){setShowDestination(false);setLoading(false);return;}const {data,error:e}=await supabase.auth.getUser();if(!active)return;if(e||data.user?.app_metadata?.role!=="admin"){setError("Ce compte n'a pas les droits administrateur. Contactez le propriétaire.");await supabase.auth.signOut();setSession(null);setShowDestination(false);}else{setShowDestination(true);}setLoading(false);})();return()=>{active=false};},[session]);
@@ -68,11 +69,43 @@ export default function App(){
  if(productForm.product_type==="digital"&&digitalFile){const path=id+"/"+crypto.randomUUID()+"-"+digitalFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");const {error:e}=await supabase.storage.from("digital-deliveries").upload(path,digitalFile);if(e)throw e;const {error:de}=await supabase.from("digital_assets").insert({product_id:id,storage_path:path,file_name:digitalFile.name,is_active:true});if(de)throw de;}
  setNotice("Produit enregistré.");setProductForm(null);setProductImage(null);setDigitalFile(null);setImagePreview("");await loadRows();
  }catch(e){setError(safeErr(e));}finally{setBusy(false);}}
- async function addCoupon(){const code=prompt("Code promo");if(!code)return;const type=prompt("Type : percentage ou fixed","percentage");if(!["percentage","fixed"].includes(type))return setError("Type invalide.");const value=Number(prompt(type==="percentage"?"Pourcentage (ex. 10)":"Montant en centimes","10"));if(!Number.isInteger(value)||value<=0)return setError("Valeur invalide.");await save("coupons",{code:code.toUpperCase().trim(),discount_type:type,discount_value:value,currency:"EUR",is_active:true,minimum_order_cents:0});}
- async function editCoupon(c){const active=confirm("Coupon actif ? OK = actif, Annuler = désactivé");await save("coupons",{is_active:active},c.id);}
- async function updateStock(r){const v=prompt("Nouvelle quantité en stock",String(r.stock_quantity));if(v===null)return;const n=Number(v);if(!Number.isInteger(n)||n<0)return setError("Quantité invalide.");await save("product_inventory",{stock_quantity:n},r.product_id);}
- async function editShipment(s){const carrier=prompt("Transporteur",s.carrier||"");if(carrier===null)return;const tracking_number=prompt("Numéro de suivi",s.tracking_number||"");if(tracking_number===null)return;const tracking_url=prompt("Lien de suivi",s.tracking_url||"");const status=prompt("Statut (unfulfilled, label_created, in_transit, delivered, exception, returned)",s.status||"unfulfilled");const allowed=["unfulfilled","label_created","in_transit","delivered","exception","returned"];if(!allowed.includes(status))return setError("Statut de livraison invalide.");await save("shipments",{carrier,tracking_number,tracking_url:tracking_url||null,status,shipped_at:status==="in_transit"?(s.shipped_at||new Date().toISOString()):s.shipped_at,delivered_at:status==="delivered"?(s.delivered_at||new Date().toISOString()):s.delivered_at},s.id);}
- async function createShipment(){const order_id=prompt("ID UUID de la commande à expédier");if(!order_id)return;await save("shipments",{order_id,status:"unfulfilled"});}
+
+ function openEditor(kind,record=null){
+  const r=record||{};
+  if(kind==="coupon")setEditor({kind,record,values:{code:r.code||"",discount_type:r.discount_type||"percentage",discount_value:r.discount_value??10,currency:r.currency||"EUR",starts_at:r.starts_at?new Date(r.starts_at).toISOString().slice(0,16):"",expires_at:r.expires_at?new Date(r.expires_at).toISOString().slice(0,16):"",max_redemptions:r.max_redemptions??"",minimum_order_cents:r.minimum_order_cents??0,is_active:r.is_active??true}});
+  if(kind==="stock")setEditor({kind,record,values:{stock_quantity:r.stock_quantity??0}});
+  if(kind==="shipment")setEditor({kind,record,values:{order_id:r.order_id||"",carrier:r.carrier||"",tracking_number:r.tracking_number||"",tracking_url:r.tracking_url||"",status:r.status||"unfulfilled",admin_note:r.admin_note||""}});
+ }
+ const changeEditor=(key,value)=>setEditor(v=>({...v,values:{...v.values,[key]:value}}));
+ async function submitEditor(e){
+  e.preventDefault();if(!editor)return;const {kind,record,values:v}=editor;
+  if(kind==="coupon"){
+   const value=Number(v.discount_value),type=v.discount_type;
+   if(!v.code.trim()||!Number.isInteger(value)||value<=0||(type==="percentage"&&value>100))return setError("Vérifie le code et la valeur de la remise.");
+   const payload={code:v.code.trim().toUpperCase(),discount_type:type,discount_value:value,currency:v.currency,starts_at:v.starts_at?new Date(v.starts_at).toISOString():null,expires_at:v.expires_at?new Date(v.expires_at).toISOString():null,max_redemptions:v.max_redemptions===""?null:Number(v.max_redemptions),minimum_order_cents:Number(v.minimum_order_cents)||0,is_active:!!v.is_active};
+   await save("coupons",payload,record?.id);
+  }
+  if(kind==="stock"){
+   const n=Number(v.stock_quantity);if(!Number.isInteger(n)||n<0)return setError("La quantité doit être un entier positif.");
+   await save("product_inventory",{stock_quantity:n},record.product_id);
+  }
+  if(kind==="shipment"){
+   if(!record&&!v.order_id.trim())return setError("L'identifiant de commande est obligatoire.");
+   const allowed=["unfulfilled","label_created","in_transit","delivered","exception","returned"];
+   if(!allowed.includes(v.status))return setError("Statut de livraison invalide.");
+   const payload={carrier:v.carrier.trim()||null,tracking_number:v.tracking_number.trim()||null,tracking_url:v.tracking_url.trim()||null,status:v.status,admin_note:v.admin_note.trim()||null};
+   if(!record)payload.order_id=v.order_id.trim();
+   if(v.status==="in_transit")payload.shipped_at=record?.shipped_at||new Date().toISOString();
+   if(v.status==="delivered")payload.delivered_at=record?.delivered_at||new Date().toISOString();
+   await save("shipments",payload,record?.id);
+  }
+  setEditor(null);
+ }
+ function addCoupon(){openEditor("coupon");}
+ function editCoupon(r){openEditor("coupon",r);}
+ function updateStock(r){openEditor("stock",r);}
+ function editShipment(r){openEditor("shipment",r);}
+ function createShipment(){openEditor("shipment");}
  async function uploadAsset(){if(!file)return setError("Choisis un fichier.");const product_id=document.getElementById("digital-product")?.value;if(!product_id)return setError("Choisis un produit numérique.");setBusy(true);try{const path=product_id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");const {error:e}=await supabase.storage.from("digital-deliveries").upload(path,file,{upsert:false});if(e)throw e;const {error:dbError}=await supabase.from("digital_assets").insert({product_id,storage_path:path,file_name:file.name,is_active:true});if(dbError)throw dbError;setNotice("Fichier déposé dans le stockage privé.");setFile(null);await loadRows();}catch(e){setError(safeErr(e));}finally{setBusy(false);}}
  const filtered=useMemo(()=>rows.filter(r=>JSON.stringify(r).toLowerCase().includes(search.toLowerCase())),[rows,search]);
  if(!isSupabaseConfigured)return <main className="login-shell"><section className="login-card"><div className="brand-mark">L</div><h1>Configuration requise</h1><p className="muted">Ajoutez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans les variables GitHub Actions.</p></section></main>;
@@ -104,6 +137,33 @@ export default function App(){
      </form>}
      {busy&&!productForm?<Empty text="Chargement…"/>:page==="digital"? <><div className="upload-row"><select id="digital-product"><option value="">Produit numérique</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><input type="file" onChange={e=>setFile(e.target.files?.[0]||null)}/><button className="primary small-button" disabled={!file||busy} onClick={uploadAsset}><Upload size={14}/> Envoyer</button></div><ModuleTable page={page} rows={filtered} onEdit={editShipment} onDelete={remove} onOrder={changeOrder} onProduct={editProduct} onCoupon={editCoupon} onStock={updateStock}/></>:<ModuleTable page={page} rows={filtered} onEdit={editShipment} onDelete={remove} onOrder={changeOrder} onProduct={editProduct} onCoupon={editCoupon} onStock={updateStock}/ >}
     </section>}
+
+    {editor&&<div className="admin-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setEditor(null);}}>
+     <form className="admin-modal" onSubmit={submitEditor}>
+      <div className="editor-heading"><div><p className="eyebrow">FORMULAIRE DE GESTION</p><h2>{editor.kind==="coupon"?(editor.record?"Modifier le coupon":"Créer un coupon"):editor.kind==="stock"?"Ajuster le stock":editor.record?"Modifier la livraison":"Créer une livraison"}</h2></div><button type="button" className="text-button" onClick={()=>setEditor(null)}>Fermer ✕</button></div>
+      {editor.kind==="coupon"&&<div className="editor-grid">
+       <label>Code promo *<input required value={editor.values.code} onChange={e=>changeEditor("code",e.target.value.toUpperCase())}/></label>
+       <label>Type de remise<select value={editor.values.discount_type} onChange={e=>changeEditor("discount_type",e.target.value)}><option value="percentage">Pourcentage</option><option value="fixed">Montant fixe (centimes)</option></select></label>
+       <label>Valeur *<input required type="number" min="1" max={editor.values.discount_type==="percentage"?100:undefined} value={editor.values.discount_value} onChange={e=>changeEditor("discount_value",e.target.value)}/></label>
+       <label>Devise<select value={editor.values.currency} onChange={e=>changeEditor("currency",e.target.value)}><option>EUR</option><option>USD</option><option>XOF</option></select></label>
+       <label>Début<input type="datetime-local" value={editor.values.starts_at} onChange={e=>changeEditor("starts_at",e.target.value)}/></label>
+       <label>Expiration<input type="datetime-local" value={editor.values.expires_at} onChange={e=>changeEditor("expires_at",e.target.value)}/></label>
+       <label>Nombre maximum d'utilisations<input type="number" min="1" value={editor.values.max_redemptions} onChange={e=>changeEditor("max_redemptions",e.target.value)}/></label>
+       <label>Commande minimum (centimes)<input type="number" min="0" value={editor.values.minimum_order_cents} onChange={e=>changeEditor("minimum_order_cents",e.target.value)}/></label>
+       <label className="publish-toggle"><input type="checkbox" checked={!!editor.values.is_active} onChange={e=>changeEditor("is_active",e.target.checked)}/> Coupon actif</label>
+      </div>}
+      {editor.kind==="stock"&&<label>Quantité physique disponible *<input required type="number" min="0" step="1" value={editor.values.stock_quantity} onChange={e=>changeEditor("stock_quantity",e.target.value)}/></label>}
+      {editor.kind==="shipment"&&<div className="editor-grid">
+       {!editor.record&&<label>UUID de la commande *<input required value={editor.values.order_id} onChange={e=>changeEditor("order_id",e.target.value)} placeholder="Identifiant de la commande"/></label>}
+       <label>Transporteur<input value={editor.values.carrier} onChange={e=>changeEditor("carrier",e.target.value)} placeholder="DHL, La Poste…"/></label>
+       <label>Numéro de suivi<input value={editor.values.tracking_number} onChange={e=>changeEditor("tracking_number",e.target.value)}/></label>
+       <label>Lien de suivi<input type="url" value={editor.values.tracking_url} onChange={e=>changeEditor("tracking_url",e.target.value)}/></label>
+       <label>Statut<select value={editor.values.status} onChange={e=>changeEditor("status",e.target.value)}>{["unfulfilled","label_created","in_transit","delivered","exception","returned"].map(s=><option key={s} value={s}>{s}</option>)}</select></label>
+       <label style={{gridColumn:"1 / -1"}}>Note interne<textarea rows="3" value={editor.values.admin_note} onChange={e=>changeEditor("admin_note",e.target.value)}/></label>
+      </div>}
+      <div className="editor-actions"><button type="button" className="social-button" onClick={()=>setEditor(null)}>Annuler</button><button className="primary" disabled={busy}>{busy?"Enregistrement…":"Enregistrer"}</button></div>
+     </form>
+    </div>}
     <footer>© {new Date().getFullYear()} LURANIA · Administration sécurisée</footer>
    </div>
   </main>
@@ -118,7 +178,7 @@ function ModuleTable({page,rows,onDelete,onOrder,onProduct,onCoupon,onStock,onEd
  case "orders":return <><td>{r.order_number||r.id}</td><td>{r.status}</td><td>{money(r.total_cents,r.currency)}</td><td>{fmtDate(r.created_at)}</td><td><select className="status-select" value={r.status} onChange={e=>onOrder(r.id,e.target.value)}><option value={r.status}>{r.status}</option>{["processing","shipped","delivered","cancelled"].filter(s=>s!==r.status).map(s=><option key={s} value={s}>{s}</option>)}</select></td></>;
  case "stock":return <><td>{r.products?.name||r.product_id}</td><td>{r.stock_quantity}</td><td>{r.reserved_quantity}</td><td>{Math.max(0,r.stock_quantity-r.reserved_quantity)}</td><td><button className="table-action" onClick={()=>onStock(r)}><Pencil size={13}/> Ajuster</button></td></>;
  case "customers":return <><td>{r.full_name||"—"}</td><td>{r.id}</td><td>{fmtDate(r.created_at)}</td></>;
- case "coupons":return <><td><b>{r.code}</b></td><td>{r.discount_type==="percentage"?r.discount_value+"%":money(r.discount_value,r.currency)}</td><td>{r.redeemed_count||0}/{r.max_redemptions||"∞"}</td><td>{r.is_active?"Actif":"Désactivé"}</td><td><button className="table-action" onClick={()=>onCoupon(r)}>Activer / désactiver</button><button className="table-action danger-action" onClick={()=>onDelete("coupons",r.id)}><Trash2 size={13}/></button></td></>;
+ case "coupons":return <><td><b>{r.code}</b></td><td>{r.discount_type==="percentage"?r.discount_value+"%":money(r.discount_value,r.currency)}</td><td>{r.redeemed_count||0}/{r.max_redemptions||"∞"}</td><td>{r.is_active?"Actif":"Désactivé"}</td><td><button className="table-action" onClick={()=>onCoupon(r)}><Pencil size={13}/> Modifier</button><button className="table-action danger-action" onClick={()=>onDelete("coupons",r.id)}><Trash2 size={13}/></button></td></>;
  case "shipments":return <><td>{r.orders?.order_number||r.order_id}</td><td>{r.carrier||"—"}</td><td>{r.tracking_number||"—"}</td><td>{r.status}</td><td><button className="table-action" onClick={()=>onEdit(r)}><Pencil size={13}/> Modifier</button></td></>;
  case "digital":return <><td>{r.file_name}</td><td>{r.products?.name||r.product_id}</td><td>{r.is_active?"Actif":"Inactif"}</td><td><button className="table-action danger-action" onClick={()=>onDelete("digital_assets",r.id)}><Trash2 size={13}/> Retirer</button></td></>;
  case "audit":return <><td>{r.action}</td><td>{r.resource_type}</td><td>{r.resource_id||"—"}</td><td>{fmtDate(r.created_at)}</td></>;
